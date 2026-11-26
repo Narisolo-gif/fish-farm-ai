@@ -145,10 +145,15 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
       indisponible → erreur propre, la plateforme reste utilisable).
 
 **Étape 2 – Alertes et contexte d'élevage côté Django (avant l'intégration)**
-- [ ] 2.1 Nettoyer les alertes existantes : catalogue unique (code, niveau, message, seuil,
-      valeurs), même format partout.
-- [ ] 2.2 Ajouter les alertes de mortalité, d'oxygène et de température avec des seuils
+- [x] 2.1 Nettoyer les alertes existantes : catalogue unique (code, niveau, message, seuil,
+      valeurs), même format partout (Django : `apps/grossissement/alertes.py`).
+- [x] 2.2 Ajouter les alertes de mortalité, d'oxygène et de température avec des seuils
       explicites et configurables, et les tests Django correspondants.
+      Fait : modèle `SeuilAlerte` (`apps/monitoring`, valeurs PROVISOIRES, modifiables dans
+      l'admin), niveau `critique`, codes `OXYGENE_BAS`, `TEMPERATURE_ELEVEE`,
+      `TEMPERATURE_BASSE`, `MORTALITE_ELEVEE`, et en plus `AMMONIAC_ELEVE`,
+      `AMMONIAC_TOXIQUE`, `NITRITE_ELEVE`, `NITRATE_ELEVE`. `seuil` = {valeur, unite,
+      statut, source}. Reste : afficher `critique` dans le frontend.
 - [ ] 2.3 Contexte d'élevage : identifier les routes existantes (`/api/v1/environnement/`,
       `/api/v1/provende/`, `/api/v1/effectifs/`), décider de ce qui est transmis (agrégats
       seulement) et créer, si besoin, une route agrégée dédiée au service IA.
