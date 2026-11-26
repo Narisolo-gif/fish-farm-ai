@@ -6,9 +6,13 @@ Seuls les tests « réels » (variables TEST_..._REEL) font exception, explicite
 """
 
 import pytest
+from pydantic import SecretStr
 
 from app.api.dependances import _source_partagee
 from app.core.config import settings
+
+# Secret partagé utilisé par les tests à la place de celui du .env.
+JETON_TEST = "jeton-de-test-django"
 
 
 @pytest.fixture(autouse=True)
@@ -17,3 +21,8 @@ def source_simulee_par_defaut(monkeypatch):
     _source_partagee.cache_clear()
     yield
     _source_partagee.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def secret_partage_de_test(monkeypatch):
+    monkeypatch.setattr(settings, "ai_service_token", SecretStr(JETON_TEST))

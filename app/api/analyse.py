@@ -5,6 +5,8 @@ erreurs en réponses HTTP claires. Toute la logique est dans le workflow (1.4).
 
 Codes de réponse :
 - 200 : analyse en 3 parties (constat / explication / action proposée) ;
+- 401 : appelant non autorisé (en-tête X-Service-Token absent ou faux : seul Django
+        connaît le secret partagé) ;
 - 422 : requête invalide (refusée par Pydantic avant tout traitement) ;
 - 404 : lot inconnu, ou alerte absente de ce lot ;
 - 503 : LLM ou données Django indisponibles, ou configuration absente. Django affiche
@@ -17,13 +19,20 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.ai.client_llm import ClientLLM, ErreurLLM
 from app.api.dependances import obtenir_client_llm, obtenir_source
+from app.api.securite import verifier_appelant
 from app.schemas import AnalyseRequest, AnalyseResponse
 from app.services.source_donnees import LotIntrouvable, SourceDonnees, SourceIndisponible
 from app.workflows.analyse_alerte import AlerteIntrouvable, analyser_alerte
 
 journal = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/ai", tags=["analyse IA"])
+# dependencies=[...] : vérifié AVANT tout le reste (lecture du corps, source, LLM). Un
+# appel refusé ne coûte donc rien : ni appel à Django, ni appel au LLM. /health reste libre.
+router = APIRouter(
+    prefix="/api/v1/ai",
+    tags=["analyse IA"],
+    dependencies=[Depends(verifier_appelant)],
+)
 
 
 def _erreur(statut: int, code: str, message: str) -> HTTPException:

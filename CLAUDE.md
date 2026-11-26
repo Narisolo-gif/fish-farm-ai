@@ -204,14 +204,20 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
       volume PostgreSQL existant réutilisé. Frontend lancé sous Windows par défaut
       (`npx next dev --turbopack`) : dans Docker il rame (profil `frontend-docker` en option).
 - [ ] 3.4 Django appelle la route d'analyse du service IA.
+      Partie service IA faite (2026-11-26) : secret partagé `AI_SERVICE_TOKEN` vérifié dans
+      l'en-tête `X-Service-Token` (`app/api/securite.py`, `secrets.compare_digest`) : absent
+      ou faux → 401 `APPELANT_NON_AUTORISE` ; non configuré → 503 `SERVICE_NON_CONFIGURE`
+      (la route se ferme) ; `/health` reste libre. Reste : partie Django (appel à
+      `http://ai-service:8001` avec le secret) et frontend (niveau `critique`).
+      Production plus tard : ne pas publier le port 8001 (réseau interne seulement).
 
 **Étape 4 – Interface**
 - [ ] 4.1 Bouton « Expliquer l'alerte » dans Next.js et affichage de la réponse en 3 parties.
 
 ## 11. Points encore ouverts
 
-- **Django → FastAPI** : comment le service IA authentifie-t-il les appels de Django sur
-  `/api/v1/ai/analyze` (secret partagé, réseau interne uniquement) ?
+- (Décidé le 2026-11-26) **Django → FastAPI** : secret partagé (`X-Service-Token`) ;
+  réseau interne seulement en production.
 - **Seuils** des alertes de mortalité, d'oxygène et de température : valeurs à valider avec
   l'exploitation (dépendent de l'espèce et du stade).
 - (Réglé le 2026-11-26, tâche 3.1) rôle dédié `Service IA` ; jeton d'accès JWT ramené de
@@ -241,7 +247,7 @@ Agis comme un développeur Python/FastAPI expérimenté, spécialisé dans les s
 
 ```powershell
 docker compose build                                   # si requirements.txt change
-docker compose run --rm ai-service python -m pytest -v # tests (102 passent, 6 réels ignorés, au 2026-11-26)
+docker compose run --rm ai-service python -m pytest -v # tests (111 passent, 6 réels ignorés, au 2026-11-26)
 # Appel RÉEL au modèle de LLM_MODEL (réseau + quota ; données simulées uniquement) :
 docker compose run --rm -e TEST_LLM_REEL=1 ai-service python -m pytest tests/test_client_llm_reel.py -v -s
 # Lecture RÉELLE du backend Django (compte de service dans .env ; n'appelle pas le LLM) :

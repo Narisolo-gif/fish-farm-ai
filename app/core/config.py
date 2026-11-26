@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     django_service_password: SecretStr = SecretStr("")
     django_timeout_s: float = 10.0  # au-delà, Django est jugé indisponible
 
+    # --- Appels entrants (Django -> service IA) ---
+    # Secret partagé : Django l'envoie dans l'en-tête X-Service-Token ; même valeur dans
+    # le .env de Django (AI_SERVICE_TOKEN). Vide = la route d'analyse refuse TOUT appel.
+    # Générer : python -c "import secrets; print(secrets.token_urlsafe(32))"
+    ai_service_token: SecretStr = SecretStr("")
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

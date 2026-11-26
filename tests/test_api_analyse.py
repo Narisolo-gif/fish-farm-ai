@@ -19,6 +19,7 @@ from app.main import app
 from app.schemas import ReponseLLM
 from app.services.source_donnees import SourceDonnees, SourceIndisponible
 from app.services.source_simulee import SourceSimulee
+from tests.conftest import JETON_TEST
 
 URL = "/api/v1/ai/analyze"
 
@@ -41,7 +42,8 @@ def faux_llm():
 
 @pytest.fixture
 def http():
-    return TestClient(app)
+    # Joue le rôle de Django : envoie le secret partagé à chaque requête.
+    return TestClient(app, headers={"X-Service-Token": JETON_TEST})
 
 
 # --- Parcours normal --------------------------------------------------------------
