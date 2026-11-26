@@ -192,7 +192,8 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
       Fait : `SourceDjango` + tests avec un faux Django (`httpx.MockTransport`).
       Django accepte les hôtes `host.docker.internal` et `backend` depuis le 2026-11-26
       (`DJANGO_ALLOWED_HOSTS`, commit backend 65c9263). Test réel
-      (`tests/test_source_django_reel.py`) : à lancer une fois le compte de service dans `.env`.
+      (`tests/test_source_django_reel.py`) réussi le 2026-11-26 sur le lot réel GR-2026-0003
+      (login JWT, lecture et validation du contexte-ia, 404 sur un lot inexistant).
       Garde-fou : `APP_ENV=production` + Gemini → le service refuse de démarrer.
 - [ ] 3.3 Un seul `docker-compose` : frontend (3000), backend (8000), service IA (**pas 8000**,
       ex. 8001), PostgreSQL, sur un réseau commun.
