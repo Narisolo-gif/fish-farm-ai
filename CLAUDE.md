@@ -154,9 +154,15 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
       `TEMPERATURE_BASSE`, `MORTALITE_ELEVEE`, et en plus `AMMONIAC_ELEVE`,
       `AMMONIAC_TOXIQUE`, `NITRITE_ELEVE`, `NITRATE_ELEVE`. `seuil` = {valeur, unite,
       statut, source}. Reste : afficher `critique` dans le frontend.
-- [ ] 2.3 Contexte d'élevage : identifier les routes existantes (`/api/v1/environnement/`,
+- [x] 2.3 Contexte d'élevage : identifier les routes existantes (`/api/v1/environnement/`,
       `/api/v1/provende/`, `/api/v1/effectifs/`), décider de ce qui est transmis (agrégats
       seulement) et créer, si besoin, une route agrégée dédiée au service IA.
+      Fait : `GET /api/v1/grossissement/lots-grossissement/{id}/contexte-ia/?date_reference=`
+      → blocs du suivi (`lot`, `dernieres_valeurs`, `alertes`, `seuil`,
+      `calendrier.prochaine_pesee`) + `contexte_elevage` (7 jours : bassin, eau,
+      alimentation, mortalite_pertes, tendance_croissance). Aucun texte libre ni identité.
+      Contrat : `docs/contrats/contexte_ia.exemple.json` (dépôt Django). C'est la route que
+      le client Django (3.2) appellera.
 - [ ] 2.4 Aligner les données simulées FastAPI sur le format final des alertes.
 
 **Étape 3 – Intégration FastAPI ↔ Django**
