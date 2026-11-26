@@ -190,9 +190,9 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
 - [x] 3.2 Client HTTP Django dans le service IA (login/refresh JWT, délais d'expiration,
       erreurs) : il remplace la source simulée sans changer le workflow.
       Fait : `SourceDjango` + tests avec un faux Django (`httpx.MockTransport`).
-      Test réel (`tests/test_source_django_reel.py`) bloqué côté Django : `ALLOWED_HOSTS = []`
-      refuse les noms `host.docker.internal` / `backend` (400 DisallowedHost) → à régler
-      dans le backend (au plus tard en 3.3).
+      Django accepte les hôtes `host.docker.internal` et `backend` depuis le 2026-11-26
+      (`DJANGO_ALLOWED_HOSTS`, commit backend 65c9263). Test réel
+      (`tests/test_source_django_reel.py`) : à lancer une fois le compte de service dans `.env`.
       Garde-fou : `APP_ENV=production` + Gemini → le service refuse de démarrer.
 - [ ] 3.3 Un seul `docker-compose` : frontend (3000), backend (8000), service IA (**pas 8000**,
       ex. 8001), PostgreSQL, sur un réseau commun.
