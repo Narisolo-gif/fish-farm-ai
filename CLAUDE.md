@@ -91,18 +91,24 @@ Réalisé : structure du projet, `/health`, route `POST /api/v1/ai/analyze` (ét
 conteneur Docker.
 
 Provisoire (remplacé par le client Django à l'étape 3) :
-- `app/mock_data.py` : 5 lots-scénarios au format Django `suivi` (LOT001 normal, LOT002
-  pesée en retard, LOT003 poids de vente atteint, LOT006 alertes simulées mortalité /
-  oxygène / température, LOT009 données incomplètes).
+- `app/mock_data.py` : 6 lots-scénarios au format de la route Django `contexte-ia`
+  (LOT001 normal, LOT002 pesée en retard, LOT003 poids de vente atteint, LOT006
+  mortalité critique + oxygène bas + température élevée, LOT007 ammoniac / ammoniac
+  toxique / nitrite en bassin mixte, LOT009 données incomplètes), cohérents avec les
+  seuils PROVISOIRES en base Django.
 - `app/services/source_simulee.py` : `SourceSimulee`, implémentation du contrat
-  `SourceDonnees` (`app/services/source_donnees.py`).
+  `SourceDonnees.recuperer_contexte` (`app/services/source_donnees.py`).
 - L'ancien calculateur de KPI (`kpi_calculator.py`), `data_loader.py` et
   `analysis_service.py` ont été supprimés (2026-11-25) : contraires au manuel.
 
-Route Django déjà disponible pour l'intégration :
-`GET /api/v1/grossissement/lots-grossissement/{id}/suivi/?date_reference=YYYY-MM-DD`
-(renvoie `lot`, `dernieres_valeurs`, `alertes`…). Alertes produites aujourd'hui par Django :
-`PESEE_EN_RETARD`, `POIDS_VENTE_ATTEINT` (`apps/grossissement/calculs.py::alertes_suivi`).
+Route Django que le service IA lira (étape 3.2) :
+`GET /api/v1/grossissement/lots-grossissement/{id}/contexte-ia/?date_reference=YYYY-MM-DD`.
+Schémas : `app/schemas/contexte_ia.py` (`ContexteLot`). Le contrat Django est copié dans
+`tests/donnees/contexte_ia.exemple.json` : s'il change côté Django, le recopier et
+relancer les tests. Codes d'alerte (10) : `PESEE_EN_RETARD`, `POIDS_VENTE_ATTEINT`,
+`OXYGENE_BAS`, `TEMPERATURE_ELEVEE`, `TEMPERATURE_BASSE`, `AMMONIAC_ELEVE`,
+`AMMONIAC_TOXIQUE`, `NITRITE_ELEVE`, `NITRATE_ELEVE`, `MORTALITE_ELEVEE` ; niveaux
+`info` / `attention` / `critique`.
 
 ## 9. Décisions prises (2026-11-25)
 
@@ -163,7 +169,12 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
       alimentation, mortalite_pertes, tendance_croissance). Aucun texte libre ni identité.
       Contrat : `docs/contrats/contexte_ia.exemple.json` (dépôt Django). C'est la route que
       le client Django (3.2) appellera.
-- [ ] 2.4 Aligner les données simulées FastAPI sur le format final des alertes.
+- [x] 2.4 Aligner les données simulées FastAPI sur le format final des alertes.
+      Fait : schémas `contexte_ia.py`, données simulées, contexte du LLM (avec
+      `contexte_elevage`), consignes pour les 10 codes + règles « critique »,
+      « seuil PROVISOIRE », âge des mesures, bassin mixte.
+- [ ] Avant 3.4 : le frontend doit afficher le niveau `critique` (aujourd'hui affiché en
+      vert comme une information, `GrossissementDashboard.tsx`).
 
 **Étape 3 – Intégration FastAPI ↔ Django**
 - [ ] 3.1 Compte de service Django (rôle en lecture seule, accès limité aux routes utiles).
@@ -211,7 +222,7 @@ Agis comme un développeur Python/FastAPI expérimenté, spécialisé dans les s
 
 ```powershell
 docker compose build                                   # si requirements.txt change
-docker compose run --rm ai-service python -m pytest -v # tests (68 passent, 3 appels réels ignorés, au 2026-11-25)
+docker compose run --rm ai-service python -m pytest -v # tests (78 passent, 4 appels réels ignorés, au 2026-11-26)
 # Appel RÉEL au modèle de LLM_MODEL (réseau + quota ; données simulées uniquement) :
 docker compose run --rm -e TEST_LLM_REEL=1 ai-service python -m pytest tests/test_client_llm_reel.py -v -s
 ```

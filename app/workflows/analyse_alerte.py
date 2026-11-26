@@ -46,16 +46,16 @@ def construire_workflow(source: SourceDonnees, client: ClientLLM):
 
     def prepare_context(etat: EtatAnalyse) -> dict:
         # 1. Récupérer les données (lève LotIntrouvable si le lot n'existe pas).
-        suivi = source.recuperer_suivi(etat["lot_id"])
+        donnees = source.recuperer_contexte(etat["lot_id"])
         # 2. Vérifier que l'alerte existe VRAIMENT pour ce lot : le LLM n'explique
         #    jamais une alerte que Django n'a pas produite.
-        alerte = next((a for a in suivi.alertes if a.code == etat["code_alerte"]), None)
+        alerte = next((a for a in donnees.alertes if a.code == etat["code_alerte"]), None)
         if alerte is None:
             raise AlerteIntrouvable(etat["lot_id"], etat["code_alerte"])
         # 3. Préparer les deux messages du LLM.
         return {
             "consignes": consignes_pour(alerte.code),
-            "contexte": construire_contexte(suivi, alerte),
+            "contexte": construire_contexte(donnees, alerte),
         }
 
     def call_llm(etat: EtatAnalyse) -> dict:

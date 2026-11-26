@@ -5,13 +5,14 @@ on teste notre orchestration, pas la qualité d'un modèle.
 """
 
 import json
+import re
 
 import pytest
 
 from app.ai.client_llm import ErreurLLM
 from app.ai.faux_client import FauxClientLLM
-from app.mock_data import SUIVIS_SIMULES
-from app.schemas import AnalyseRequest, AnalyseResponse, ReponseLLM, SuiviLot
+from app.mock_data import CONTEXTES_SIMULES
+from app.schemas import AnalyseRequest, AnalyseResponse, ContexteLot, ReponseLLM
 from app.services.source_donnees import LotIntrouvable, SourceDonnees
 from app.services.source_simulee import SourceSimulee
 from app.workflows.analyse_alerte import AlerteIntrouvable, analyser_alerte
@@ -65,23 +66,38 @@ def test_le_contexte_contient_l_alerte_a_expliquer_et_ses_valeurs():
     alerte = contexte_envoye(client)["alerte_a_expliquer"]
 
     assert alerte["code"] == "PESEE_EN_RETARD"
-    assert alerte["jours_de_retard"] == 4
     assert alerte["message"] == "La pesée prévue le 2026-10-27 n'a pas été saisie."
+    assert alerte["valeurs"]["jours_de_retard"] == 4
+    # Le seuil franchi, son statut et sa source viennent de Django.
+    assert alerte["seuil"]["unite"] == "jour"
+    assert alerte["seuil"]["statut"] == "PROVISOIRE"
 
 
-def test_le_contexte_cite_les_autres_alertes_du_lot():
-    _, client = lancer(6, "MORTALITE_ELEVEE")
+def test_le_contexte_cite_les_autres_alertes_du_lot_avec_leur_niveau():
+    _, client = lancer(6, "OXYGENE_BAS")
     autres = contexte_envoye(client)["autres_alertes_du_lot"]
 
-    assert {a["code"] for a in autres} == {"OXYGENE_BAS", "TEMPERATURE_ELEVEE"}
+    assert {(a["code"], a["niveau"]) for a in autres} == {
+        ("MORTALITE_ELEVEE", "critique"),
+        ("TEMPERATURE_ELEVEE", "attention"),
+    }
 
 
-def test_le_contexte_ne_contient_ni_donnees_brutes_ni_marqueur_technique():
+def test_le_contexte_transmet_le_contexte_d_elevage():
+    _, client = lancer(7, "AMMONIAC_TOXIQUE")
+    contexte = contexte_envoye(client)
+
+    elevage = contexte["contexte_elevage"]
+    assert elevage["fenetre_jours"] == 7
+    assert elevage["alimentation"]["bassin_mixte"] is True
+    assert elevage["eau"]["derniere_mesure"]["ammoniac_toxique_estime_mg_l"] == 0.3448
+    assert contexte["prochaine_pesee"]["date_prevue"] == "2026-10-31"
+
+
+def test_le_contexte_ne_contient_pas_l_identifiant_technique_du_lot():
     _, client = lancer(6, "OXYGENE_BAS")
-    texte = client.appels[0]["contexte"]
 
-    assert "series" not in texte
-    assert "simulee" not in texte  # info de développement, inutile au LLM
+    assert "id" not in contexte_envoye(client)["lot"]
 
 
 def test_donnees_manquantes_transmises_comme_null():
@@ -90,25 +106,52 @@ def test_donnees_manquantes_transmises_comme_null():
 
     # null = « donnée non disponible » : les consignes demandent de le signaler.
     assert contexte["dernieres_valeurs"] is None
-    assert contexte["parametres_environnementaux"] is None
+    assert contexte["contexte_elevage"]["eau"]["derniere_mesure"] is None
+    assert contexte["contexte_elevage"]["mortalite_pertes"]["morts"]["total"] is None
 
 
 # --- Consignes métier ------------------------------------------------------------
 
+# Codes du catalogue Django (fish_farm-backend/apps/grossissement/alertes.py).
+CODES_DJANGO = {
+    "PESEE_EN_RETARD", "POIDS_VENTE_ATTEINT", "OXYGENE_BAS", "TEMPERATURE_ELEVEE",
+    "TEMPERATURE_BASSE", "AMMONIAC_ELEVE", "AMMONIAC_TOXIQUE", "NITRITE_ELEVE",
+    "NITRATE_ELEVE", "MORTALITE_ELEVEE",
+}
 
-def test_chaque_alerte_simulee_a_ses_propres_consignes():
-    codes = {a["code"] for suivi in SUIVIS_SIMULES.values() for a in suivi["alertes"]}
 
-    assert codes <= set(CONSIGNES_PAR_ALERTE)
+def test_chaque_code_django_a_ses_propres_consignes():
+    assert set(CONSIGNES_PAR_ALERTE) == CODES_DJANGO
+
+
+def test_les_consignes_ne_contiennent_aucun_seuil_chiffre():
+    # Les seuils viennent de Django, dans l'alerte : le prompt n'en invente pas.
+    # \b\d : un nombre isolé (« 3 mg/L »), pas un chiffre dans un mot (« NH3 »).
+    for code, consigne in CONSIGNES_PAR_ALERTE.items():
+        assert not re.search(r"\b\d", consigne), code
+
+
+def test_les_consignes_demandent_de_signaler_un_seuil_provisoire_et_l_urgence():
+    _, client = lancer(6, "MORTALITE_ELEVEE")
+    consignes = client.appels[0]["consignes"]
+
+    assert "PROVISOIRE" in consignes
+    assert "« critique » = situation urgente" in consignes
 
 
 class SourceAvecAlerteNouvelle(SourceDonnees):
     """Simule une alerte que Django ajouterait plus tard, encore sans consignes."""
 
-    def recuperer_suivi(self, lot_id):
-        donnees = json.loads(json.dumps(SUIVIS_SIMULES[1]))
-        donnees["alertes"] = [{"code": "NOUVELLE_ALERTE", "niveau": "info", "message": "Test."}]
-        return SuiviLot.model_validate(donnees)
+    def recuperer_contexte(self, lot_id):
+        donnees = json.loads(json.dumps(CONTEXTES_SIMULES[1]))
+        donnees["alertes"] = [{
+            "code": "NOUVELLE_ALERTE",
+            "niveau": "info",
+            "message": "Test.",
+            "seuil": {"valeur": 1, "unite": "u", "statut": "PROVISOIRE", "source": "Test"},
+            "valeurs": {},
+        }]
+        return ContexteLot.model_validate(donnees)
 
 
 def test_une_alerte_sans_consignes_utilise_la_consigne_par_defaut():

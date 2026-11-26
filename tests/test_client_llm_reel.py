@@ -42,6 +42,7 @@ def test_le_modele_repond_au_format_attendu():
     [
         (6, "MORTALITE_ELEVEE"),  # causes possibles à formuler comme hypothèses
         (9, "PESEE_EN_RETARD"),  # données manquantes à signaler, pas à deviner
+        (7, "AMMONIAC_TOXIQUE"),  # estimation à citer sans la recalculer, bassin mixte
     ],
 )
 def test_workflow_complet_avec_le_vrai_modele(lot_id, code_alerte):

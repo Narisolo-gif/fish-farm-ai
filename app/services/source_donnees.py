@@ -1,14 +1,14 @@
 """Contrat commun à toutes les sources de données du service IA.
 
-Le workflow (tâche 1.4) ne dépendra QUE de ce contrat, jamais d'une source précise :
+Le workflow ne dépend QUE de ce contrat, jamais d'une source précise :
 - aujourd'hui : SourceSimulee (données simulées, app/services/source_simulee.py) ;
-- étape 3     : un client HTTP vers l'API Django.
+- étape 3     : un client HTTP vers la route Django `contexte-ia`.
 Changer de source ne demandera donc aucune modification du workflow.
 """
 
 from abc import ABC, abstractmethod
 
-from app.schemas import SuiviLot
+from app.schemas import ContexteLot
 
 
 class LotIntrouvable(Exception):
@@ -20,12 +20,12 @@ class LotIntrouvable(Exception):
 
 
 class SourceDonnees(ABC):
-    """Interface : toute source DOIT fournir le suivi d'un lot au format Django.
+    """Interface : toute source DOIT fournir le contexte d'un lot au format Django.
 
     ABC (Abstract Base Class) : on ne peut pas instancier SourceDonnees directement,
-    et une sous-classe qui oublie `recuperer_suivi` provoque une erreur dès sa création.
+    et une sous-classe qui oublie `recuperer_contexte` provoque une erreur dès sa création.
     """
 
     @abstractmethod
-    def recuperer_suivi(self, lot_id: int) -> SuiviLot:
-        """Renvoie le suivi validé du lot, ou lève LotIntrouvable."""
+    def recuperer_contexte(self, lot_id: int) -> ContexteLot:
+        """Renvoie le contexte validé du lot (route `contexte-ia`), ou lève LotIntrouvable."""

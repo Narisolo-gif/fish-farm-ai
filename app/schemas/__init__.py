@@ -1,11 +1,12 @@
 from app.schemas.analyse import AnalyseRequest, AnalyseResponse, ReponseLLM
-from app.schemas.suivi import (
+from app.schemas.contexte_ia import (
     Alerte,
+    ContexteElevage,
+    ContexteLot,
     DernieresValeurs,
     Lot,
-    ParametresEnvironnementaux,
-    Seuil,
-    SuiviLot,
+    SeuilAlerte,
+    SeuilVente,
 )
 
 __all__ = [
@@ -13,9 +14,10 @@ __all__ = [
     "AnalyseResponse",
     "ReponseLLM",
     "Alerte",
+    "ContexteElevage",
+    "ContexteLot",
     "DernieresValeurs",
     "Lot",
-    "ParametresEnvironnementaux",
-    "Seuil",
-    "SuiviLot",
+    "SeuilAlerte",
+    "SeuilVente",
 ]

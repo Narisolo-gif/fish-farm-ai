@@ -1,126 +1,109 @@
-"""Tests des schémas Pydantic (tâche 1.1).
+"""Tests des schémas Pydantic.
 
 Un schéma Pydantic décrit la forme attendue des données. Ces tests vérifient deux choses :
 - les données correctes sont acceptées (et converties dans les bons types) ;
 - les données incorrectes sont refusées avec une ValidationError.
+
+Les données Django viennent du CONTRAT RÉEL de la route `contexte-ia`
+(tests/donnees/contexte_ia.exemple.json, copie de
+fish_farm-backend/docs/contrats/contexte_ia.exemple.json) : si Django change son
+format, recopier le fichier et relancer ces tests suffit à le détecter.
 """
 
+import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import AnalyseRequest, AnalyseResponse, ReponseLLM, SuiviLot
+from app.schemas import AnalyseRequest, AnalyseResponse, ContexteLot, ReponseLLM
+
+CONTRAT_DJANGO = Path(__file__).parent / "donnees" / "contexte_ia.exemple.json"
 
 
-def suivi_django():
-    """Exemple de réponse JSON de la route Django
-    GET /api/v1/grossissement/lots-grossissement/{id}/suivi/ (format réel, abrégé)."""
-    return {
-        "lot": {
-            "id": 6,
-            "code": "LOT006",
-            "espece": "TILAPIA",
-            "id_bassin": 2,
-            "reference_bassin": "B02",
-            "statut": "ACTIF",
-            "date_entree": "2026-09-01",
-            "jour_de_cycle": 60,
-            "effectif_initial": 10000,
-            "poids_moyen_initial": 20.0,
-            "effectif_vivant_actuel": 8700,
-            "evacuation_requise": False,
-        },
-        "nombre_pesees": 2,
-        "dernieres_valeurs": {
-            "date_pesee": "2026-10-20",
-            "jour_de_cycle": 49,
-            "effectif_vivant": 8700,
-            "poids_moyen": 38.0,
-            "biomasse_kg": 330.6,
-            "gmq_periode": 0.6,
-            "gmq_cumule": 0.37,
-            "ic_periode": 1.8,
-            "ic_cumule": 1.6,
-            "provende_periode_kg": 420.0,
-            "nature": {"poids_moyen": "mesuré sur échantillon"},
-        },
-        # Série complète des pesées : le service IA n'en a pas besoin (données brutes).
-        "series": [{"pesee_id": 1, "poids_moyen": 30.0}],
-        "seuil": {
-            "poids_vente_g": 250.0,
-            "atteint": False,
-            "fin_cycle_possible": False,
-            "date_premiere_pesee_au_seuil": None,
-        },
-        "alertes": [
-            {
-                "code": "PESEE_EN_RETARD",
-                "niveau": "attention",
-                "message": "La pesée prévue le 2026-10-27 n'a pas été saisie.",
-                "date_prevue": "2026-10-27",
-                "jours_de_retard": 3,
-            }
-        ],
-        "parametres_environnementaux": {
-            "date_heure_prelevement": "2026-10-30T07:00:00+03:00",
-            "temperature_eau": 31.5,
-            "temperature_air": None,
-            "oxygene": 1.8,
-            "ph": 7.2,
-            "nitrite": None,
-            "nitrate": None,
-            "ammoniac": None,
-        },
-    }
+def contexte_django():
+    """Réponse JSON de la route Django GET .../lots-grossissement/{id}/contexte-ia/."""
+    return json.loads(CONTRAT_DJANGO.read_text(encoding="utf-8"))
 
 
 # --- Données reçues de Django ---------------------------------------------------
 
 
-def test_suivi_django_valide_est_lu_et_converti():
-    suivi = SuiviLot.model_validate(suivi_django())
+def test_le_contrat_django_est_accepte_et_converti():
+    donnees = ContexteLot.model_validate(contexte_django())
 
-    assert suivi.lot.code == "LOT006"
-    # Le texte "2026-09-01" est converti en vraie date Python.
-    assert suivi.lot.date_entree == date(2026, 9, 1)
-    assert suivi.dernieres_valeurs.biomasse_kg == 330.6
-    assert suivi.parametres_environnementaux.oxygene == 1.8
-
-
-def test_suivi_ignore_les_donnees_brutes_inutiles():
-    suivi = SuiviLot.model_validate(suivi_django())
-
-    # "series" n'est pas déclaré dans le schéma : il est écarté.
-    assert not hasattr(suivi, "series")
+    assert donnees.lot.code == "GR-2026-0001"
+    # Le texte "2026-01-01" est converti en vraie date Python.
+    assert donnees.lot.date_entree == date(2026, 1, 1)
+    assert donnees.dernieres_valeurs.biomasse_kg == 76.0
+    assert donnees.calendrier.prochaine_pesee.date_prevue == date(2026, 3, 17)
+    assert donnees.contexte_elevage.fenetre_jours == 7
+    assert donnees.contexte_elevage.eau.oxygene_aube_min.valeur_mg_l == 3.0
 
 
-def test_alerte_garde_ses_valeurs_specifiques():
-    suivi = SuiviLot.model_validate(suivi_django())
-    alerte = suivi.alertes[0]
+def test_alerte_au_format_du_catalogue_django():
+    alerte = ContexteLot.model_validate(contexte_django()).alertes[0]
 
-    assert alerte.code == "PESEE_EN_RETARD"
-    # Champs propres à ce type d'alerte, conservés pour le contexte du LLM.
-    assert alerte.model_extra["jours_de_retard"] == 3
+    assert alerte.code == "MORTALITE_ELEVEE"
+    assert alerte.niveau == "critique"
+    assert alerte.seuil.valeur == 1.0
+    assert alerte.seuil.unite == "%"
+    assert alerte.seuil.statut == "PROVISOIRE"
+    # Les valeurs propres au code sont gardées telles quelles pour le LLM.
+    assert alerte.valeurs["denominateur"] == {"valeur": 950, "type": "effectif_debut_jour"}
+
+
+def test_un_champ_ajoute_par_django_est_ignore():
+    donnees = contexte_django()
+    donnees["nouveau_bloc"] = {"x": 1}
+    donnees["contexte_elevage"]["bassin"]["nouveau_champ"] = 2
+
+    contexte = ContexteLot.model_validate(donnees)
+
+    assert not hasattr(contexte, "nouveau_bloc")
+    assert not hasattr(contexte.contexte_elevage.bassin, "nouveau_champ")
 
 
 def test_lot_sans_pesee_ni_mesure_est_accepte():
-    donnees = suivi_django()
+    donnees = contexte_django()
     donnees["dernieres_valeurs"] = None
-    donnees["parametres_environnementaux"] = None
+    donnees["calendrier"]["prochaine_pesee"] = None
+    donnees["contexte_elevage"]["eau"]["derniere_mesure"] = None
 
-    suivi = SuiviLot.model_validate(donnees)
+    contexte = ContexteLot.model_validate(donnees)
 
-    assert suivi.dernieres_valeurs is None
-    assert suivi.parametres_environnementaux is None
+    assert contexte.dernieres_valeurs is None
+    assert contexte.calendrier.prochaine_pesee is None
+    assert contexte.contexte_elevage.eau.derniere_mesure is None
 
 
-def test_alerte_avec_niveau_inconnu_est_refusee():
-    donnees = suivi_django()
-    donnees["alertes"][0]["niveau"] = "catastrophe"
+@pytest.mark.parametrize(
+    ("chemin", "valeur"),
+    [
+        (("niveau",), "catastrophe"),  # niveau hors catalogue
+        (("seuil", "statut"), "PEUT_ETRE"),  # statut de seuil inconnu
+        (("seuil",), None),  # une alerte repose TOUJOURS sur un seuil explicite
+        (("valeurs",), None),  # les faits de l'alerte sont obligatoires
+    ],
+)
+def test_alerte_mal_formee_est_refusee(chemin, valeur):
+    donnees = contexte_django()
+    cible = donnees["alertes"][0]
+    for cle in chemin[:-1]:
+        cible = cible[cle]
+    cible[chemin[-1]] = valeur
 
     with pytest.raises(ValidationError):
-        SuiviLot.model_validate(donnees)
+        ContexteLot.model_validate(donnees)
+
+
+def test_contexte_sans_contexte_elevage_est_refuse():
+    donnees = contexte_django()
+    del donnees["contexte_elevage"]
+
+    with pytest.raises(ValidationError):
+        ContexteLot.model_validate(donnees)
 
 
 # --- Requête d'analyse (Django -> service IA) -------------------------------------
