@@ -177,7 +177,11 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
       vert comme une information, `GrossissementDashboard.tsx`).
 
 **Étape 3 – Intégration FastAPI ↔ Django**
-- [ ] 3.1 Compte de service Django (rôle en lecture seule, accès limité aux routes utiles).
+- [x] 3.1 Compte de service Django (rôle en lecture seule, accès limité aux routes utiles).
+      Fait : rôle technique `Service IA` (hors `TOUS`, seule action `contexte_ia`, invisible
+      et non attribuable par l'API), commande `python manage.py creer_compte_service_ia`
+      (`--rotation`, `--desactiver`). Jeton d'accès JWT : 30 min (refresh 7 j, rotation).
+      Identifiants à mettre dans le `.env` du service IA (jamais versionné).
 - [ ] 3.2 Client HTTP Django dans le service IA (login/refresh JWT, délais d'expiration,
       erreurs) : il remplace la source simulée sans changer le workflow.
 - [ ] 3.3 Un seul `docker-compose` : frontend (3000), backend (8000), service IA (**pas 8000**,
@@ -189,14 +193,12 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
 
 ## 11. Points encore ouverts
 
-- **Rôle du compte de service** : les rôles actuels sont Administrateur, Directeur,
-  Gestionnaire et Employé. Créer un rôle dédié en lecture seule (recommandé) ou en réutiliser un ?
 - **Django → FastAPI** : comment le service IA authentifie-t-il les appels de Django sur
   `/api/v1/ai/analyze` (secret partagé, réseau interne uniquement) ?
 - **Seuils** des alertes de mortalité, d'oxygène et de température : valeurs à valider avec
   l'exploitation (dépendent de l'espèce et du stade).
-- Constaté dans `config/settings.py` de Django : `ACCESS_TOKEN_LIFETIME` (15 jours) est plus
-  long que `REFRESH_TOKEN_LIFETIME` (7 jours). C'est inhabituel, à vérifier.
+- (Réglé le 2026-11-26, tâche 3.1) rôle dédié `Service IA` ; jeton d'accès JWT ramené de
+  15 jours à 30 minutes.
 
 ## 12. Consignes de développement
 
