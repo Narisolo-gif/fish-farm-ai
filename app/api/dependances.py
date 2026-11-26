@@ -12,15 +12,44 @@ from fastapi import HTTPException, status
 
 from app.ai.client_llm import ClientLLM
 from app.ai.fabrique import creer_client_llm
+from app.core.config import settings
+from app.services.source_django import SourceDjango
 from app.services.source_donnees import SourceDonnees
 from app.services.source_simulee import SourceSimulee
 
 journal = logging.getLogger(__name__)
 
 
-def obtenir_source() -> SourceDonnees:
-    # Provisoire : remplacée par le client HTTP Django à l'étape 3.2.
+def creer_source() -> SourceDonnees:
+    """Source choisie par SOURCE_DONNEES dans .env (simulee par défaut)."""
+    if settings.source_donnees == "django":
+        return SourceDjango(
+            url_base=settings.django_api_url,
+            identifiant=settings.django_service_username,
+            mot_de_passe=settings.django_service_password,
+            delai_s=settings.django_timeout_s,
+        )
     return SourceSimulee()
+
+
+@lru_cache  # une seule source : le client Django garde ses jetons et ses connexions
+def _source_partagee() -> SourceDonnees:
+    return creer_source()
+
+
+def obtenir_source() -> SourceDonnees:
+    try:
+        return _source_partagee()
+    except ValueError as exc:
+        # Identifiants Django absents : seule l'analyse IA est indisponible.
+        journal.warning("Source de données non configurée : %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "SOURCE_NON_CONFIGUREE",
+                "message": "L'analyse IA n'est pas disponible pour le moment.",
+            },
+        ) from exc
 
 
 @lru_cache  # un seul client créé pour toute la vie du service (pas un par requête)

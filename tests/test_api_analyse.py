@@ -9,9 +9,15 @@ from fastapi.testclient import TestClient
 
 from app.ai.client_llm import ErreurLLM
 from app.ai.faux_client import FauxClientLLM
-from app.api.dependances import _client_llm_partage, obtenir_client_llm, obtenir_source
+from app.api.dependances import (
+    _client_llm_partage,
+    _source_partagee,
+    obtenir_client_llm,
+    obtenir_source,
+)
 from app.main import app
 from app.schemas import ReponseLLM
+from app.services.source_donnees import SourceDonnees, SourceIndisponible
 from app.services.source_simulee import SourceSimulee
 
 URL = "/api/v1/ai/analyze"
@@ -123,3 +129,40 @@ def test_cle_api_manquante_renvoie_503_sans_planter(http, monkeypatch):
     detail = reponse.json()["detail"]
     assert detail["code"] == "LLM_NON_CONFIGURE"
     assert "LLM_API_KEY" not in detail["message"]  # pas de détail interne exposé
+
+
+# --- Données Django indisponibles : 503 propre aussi --------------------------------
+
+
+class SourceEnPanne(SourceDonnees):
+    def recuperer_contexte(self, lot_id):
+        raise SourceIndisponible("Django injoignable (ConnectError).")
+
+
+def test_django_indisponible_renvoie_503_sans_appeler_le_llm(http, faux_llm):
+    app.dependency_overrides[obtenir_source] = lambda: SourceEnPanne()
+
+    reponse = http.post(URL, json={"lot_id": 2, "code_alerte": "PESEE_EN_RETARD"})
+
+    assert reponse.status_code == 503
+    detail = reponse.json()["detail"]
+    assert detail["code"] == "DONNEES_INDISPONIBLES"
+    assert "ConnectError" not in detail["message"]  # le détail technique reste dans les journaux
+    assert faux_llm.appels == []
+
+
+def test_identifiants_django_manquants_renvoie_503(http, monkeypatch):
+    def source_sans_identifiants():
+        raise ValueError("DJANGO_SERVICE_USERNAME et DJANGO_SERVICE_PASSWORD doivent être définis.")
+
+    monkeypatch.setattr("app.api.dependances.creer_source", source_sans_identifiants)
+    _source_partagee.cache_clear()
+    app.dependency_overrides[obtenir_client_llm] = lambda: FauxClientLLM(REPONSE)
+    try:
+        reponse = http.post(URL, json={"lot_id": 2, "code_alerte": "PESEE_EN_RETARD"})
+    finally:
+        app.dependency_overrides.clear()
+        _source_partagee.cache_clear()
+
+    assert reponse.status_code == 503
+    assert reponse.json()["detail"]["code"] == "SOURCE_NON_CONFIGUREE"

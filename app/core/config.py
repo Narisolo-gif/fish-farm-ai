@@ -1,6 +1,6 @@
-from typing import Optional
+from typing import Literal, Optional
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +21,21 @@ class Settings(BaseSettings):
     llm_api_key: str = ""  # clé du fournisseur choisi ; secret : uniquement dans .env
     llm_timeout_s: float = 30.0  # au-delà, on abandonne : la plateforme ne reste pas bloquée
     llm_temperature: Optional[float] = 0.2  # vide = non envoyé (modèles qui le refusent)
+
+    # --- Source des données du lot ---
+    # simulee : app/mock_data.py (développement, tests) ; django : route contexte-ia.
+    source_donnees: Literal["simulee", "django"] = "simulee"
+    # URL de l'API Django vue DEPUIS le conteneur du service IA :
+    #   backend lancé à part sur la machine : http://host.docker.internal:8000
+    #   docker-compose commun (tâche 3.3)   : http://backend:8000
+    django_api_url: str = "http://host.docker.internal:8000"
+    # Compte de service (rôle « Service IA »), créé par
+    # `python manage.py creer_compte_service_ia` côté Django ; uniquement dans .env.
+    django_service_username: str = ""
+    # SecretStr : la valeur est masquée (« ********** ») dans les affichages et les
+    # journaux ; on ne la lit qu'au moment du login, avec .get_secret_value().
+    django_service_password: SecretStr = SecretStr("")
+    django_timeout_s: float = 10.0  # au-delà, Django est jugé indisponible
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -45,6 +60,18 @@ class Settings(BaseSettings):
                 f"(ex. google_genai:gemini-2.5-flash), reçu : {valeur!r}."
             )
         return valeur
+
+    @model_validator(mode="after")
+    def pas_de_gemini_en_production(self):
+        # Règle du manuel : l'offre gratuite de Gemini autorise Google à réutiliser les
+        # données ; Gemini ne reçoit donc QUE des données de test. En production (vraies
+        # données de la ferme), le service refuse de démarrer avec Gemini.
+        if self.app_env == "production" and self.llm_model.startswith("google_genai:"):
+            raise ValueError(
+                "Gemini (google_genai) est réservé aux données de test : "
+                "choisissez le modèle de production (ex. openai:gpt-6.2-sol)."
+            )
+        return self
 
 
 settings = Settings()

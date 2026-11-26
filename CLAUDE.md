@@ -90,7 +90,12 @@ Schémas Pydantic : `app/schemas/`. Configuration : `app/core/config.py`.
 Réalisé : structure du projet, `/health`, route `POST /api/v1/ai/analyze` (étape 1 terminée), configuration (`pydantic-settings`), tests pytest,
 conteneur Docker.
 
-Provisoire (remplacé par le client Django à l'étape 3) :
+Sources de données (contrat `SourceDonnees`, choix par `SOURCE_DONNEES` dans `.env`) :
+- `app/services/source_django.py` : `SourceDjango`, client HTTP de la route `contexte-ia`
+  (login / refresh JWT avec rotation, délai `DJANGO_TIMEOUT_S`, erreurs →
+  `SourceIndisponible` → 503 `DONNEES_INDISPONIBLES`). `SOURCE_DONNEES=django`.
+- Données simulées (`SOURCE_DONNEES=simulee`, défaut ; les tests les imposent via
+  `tests/conftest.py`) :
 - `app/mock_data.py` : 6 lots-scénarios au format de la route Django `contexte-ia`
   (LOT001 normal, LOT002 pesée en retard, LOT003 poids de vente atteint, LOT006
   mortalité critique + oxygène bas + température élevée, LOT007 ammoniac / ammoniac
@@ -101,7 +106,7 @@ Provisoire (remplacé par le client Django à l'étape 3) :
 - L'ancien calculateur de KPI (`kpi_calculator.py`), `data_loader.py` et
   `analysis_service.py` ont été supprimés (2026-11-25) : contraires au manuel.
 
-Route Django que le service IA lira (étape 3.2) :
+Route Django lue par le service IA :
 `GET /api/v1/grossissement/lots-grossissement/{id}/contexte-ia/?date_reference=YYYY-MM-DD`.
 Schémas : `app/schemas/contexte_ia.py` (`ContexteLot`). Le contrat Django est copié dans
 `tests/donnees/contexte_ia.exemple.json` : s'il change côté Django, le recopier et
@@ -182,8 +187,13 @@ Chaque tâche est livrée avec ses tests et validée (`pytest` vert) avant la su
       et non attribuable par l'API), commande `python manage.py creer_compte_service_ia`
       (`--rotation`, `--desactiver`). Jeton d'accès JWT : 30 min (refresh 7 j, rotation).
       Identifiants à mettre dans le `.env` du service IA (jamais versionné).
-- [ ] 3.2 Client HTTP Django dans le service IA (login/refresh JWT, délais d'expiration,
+- [x] 3.2 Client HTTP Django dans le service IA (login/refresh JWT, délais d'expiration,
       erreurs) : il remplace la source simulée sans changer le workflow.
+      Fait : `SourceDjango` + tests avec un faux Django (`httpx.MockTransport`).
+      Test réel (`tests/test_source_django_reel.py`) bloqué côté Django : `ALLOWED_HOSTS = []`
+      refuse les noms `host.docker.internal` / `backend` (400 DisallowedHost) → à régler
+      dans le backend (au plus tard en 3.3).
+      Garde-fou : `APP_ENV=production` + Gemini → le service refuse de démarrer.
 - [ ] 3.3 Un seul `docker-compose` : frontend (3000), backend (8000), service IA (**pas 8000**,
       ex. 8001), PostgreSQL, sur un réseau commun.
 - [ ] 3.4 Django appelle la route d'analyse du service IA.
@@ -224,7 +234,9 @@ Agis comme un développeur Python/FastAPI expérimenté, spécialisé dans les s
 
 ```powershell
 docker compose build                                   # si requirements.txt change
-docker compose run --rm ai-service python -m pytest -v # tests (78 passent, 4 appels réels ignorés, au 2026-11-26)
+docker compose run --rm ai-service python -m pytest -v # tests (102 passent, 6 réels ignorés, au 2026-11-26)
 # Appel RÉEL au modèle de LLM_MODEL (réseau + quota ; données simulées uniquement) :
 docker compose run --rm -e TEST_LLM_REEL=1 ai-service python -m pytest tests/test_client_llm_reel.py -v -s
+# Lecture RÉELLE du backend Django (compte de service dans .env ; n'appelle pas le LLM) :
+docker compose run --rm -e TEST_DJANGO_REEL=1 -e TEST_DJANGO_LOT_ID=1 ai-service python -m pytest tests/test_source_django_reel.py -v -s
 ```

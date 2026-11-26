@@ -7,8 +7,8 @@ Codes de réponse :
 - 200 : analyse en 3 parties (constat / explication / action proposée) ;
 - 422 : requête invalide (refusée par Pydantic avant tout traitement) ;
 - 404 : lot inconnu, ou alerte absente de ce lot ;
-- 503 : LLM indisponible ou non configuré. Django affiche alors un message et la
-        plateforme continue de fonctionner sans l'IA.
+- 503 : LLM ou données Django indisponibles, ou configuration absente. Django affiche
+        alors un message et la plateforme continue de fonctionner sans l'IA.
 """
 
 import logging
@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.ai.client_llm import ClientLLM, ErreurLLM
 from app.api.dependances import obtenir_client_llm, obtenir_source
 from app.schemas import AnalyseRequest, AnalyseResponse
-from app.services.source_donnees import LotIntrouvable, SourceDonnees
+from app.services.source_donnees import LotIntrouvable, SourceDonnees, SourceIndisponible
 from app.workflows.analyse_alerte import AlerteIntrouvable, analyser_alerte
 
 journal = logging.getLogger(__name__)
@@ -50,6 +50,13 @@ def analyser(
             status.HTTP_404_NOT_FOUND,
             "ALERTE_INTROUVABLE",
             f"L'alerte {requete.code_alerte} n'existe pas pour le lot {requete.lot_id}.",
+        )
+    except SourceIndisponible as exc:
+        journal.warning("Données du lot indisponibles : %s", exc)
+        raise _erreur(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "DONNEES_INDISPONIBLES",
+            "Les données du lot ne sont pas disponibles pour le moment. Réessayez plus tard.",
         )
     except ErreurLLM as exc:
         journal.warning("Échec du LLM : %s", exc)  # détail dans les journaux, pas dans la réponse
