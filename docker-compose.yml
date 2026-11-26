@@ -3,7 +3,7 @@ services:
     build: .
     container_name: fish-farm-ai
     ports:
-      - "8000:8000"
+      - "8001:8001"  # plateforme complète : ../docker-compose.yml (tâche 3.3)
     env_file:
       - .env
     # Permet de joindre le backend Django lancé à part sur la machine
